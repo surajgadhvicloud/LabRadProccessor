@@ -1,12 +1,36 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  Step 1 - HL7 Lab and Radiology Processor.
-  Creates the S3 bucket for uploaded HL7 files and an IAM user
-  with minimum permissions to upload objects.
+  Step 1 and Step 2 - HL7 Lab and Radiology Processor.
+  Creates the S3 bucket for uploaded HL7 files, an SQS queue for upload
+  events, and an IAM user with minimum permissions to upload objects.
 
 Resources:
+  HL7UploadQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: hl7-upload-events
+
+  HL7UploadQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref HL7UploadQueue
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowS3ToSendMessage
+            Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt HL7UploadQueue.Arn
+            Condition:
+              ArnEquals:
+                aws:SourceArn: arn:aws:s3:::lab-and-radiology-hl7-files
+
   HL7FilesBucket:
     Type: AWS::S3::Bucket
+    DependsOn: HL7UploadQueuePolicy
     Properties:
       BucketName: lab-and-radiology-hl7-files
       VersioningConfiguration:
@@ -28,6 +52,31 @@ Resources:
             AllowedHeaders:
               - "*"
             MaxAge: 3000
+      NotificationConfiguration:
+        QueueConfigurations:
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt HL7UploadQueue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: suffix
+                    Value: .hl7
+
+  # Bucket policy: deny any PutObject whose key contains a folder separator.
+  # arn:aws:s3:::bucket/*/*  matches  bucket/folder/file  but NOT  bucket/file
+  # This enforces root-folder-only uploads at the AWS level, independent of the app.
+  HL7BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref HL7FilesBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenySubfolderUploads
+            Effect: Deny
+            Principal: "*"
+            Action: s3:PutObject
+            Resource: !Sub "arn:aws:s3:::lab-and-radiology-hl7-files/*/*"
 
   HL7UploaderUser:
     Type: AWS::IAM::User
@@ -41,7 +90,8 @@ Resources:
               - Effect: Allow
                 Action:
                   - s3:PutObject
-                Resource: !Sub "arn:aws:s3:::lab-and-radiology-hl7-files/*"
+                # Only allow root-level .hl7 files (belt-and-suspenders alongside bucket policy)
+                Resource: !Sub "arn:aws:s3:::lab-and-radiology-hl7-files/*.hl7"
 
 Outputs:
   BucketName:
@@ -55,3 +105,11 @@ Outputs:
   UploaderUserArn:
     Description: ARN of the IAM user with PutObject access
     Value: !GetAtt HL7UploaderUser.Arn
+
+  QueueUrl:
+    Description: URL of the SQS queue receiving HL7 upload events
+    Value: !Ref HL7UploadQueue
+
+  QueueArn:
+    Description: ARN of the SQS queue receiving HL7 upload events
+    Value: !GetAtt HL7UploadQueue.Arn

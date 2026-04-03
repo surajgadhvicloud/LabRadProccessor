@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LabRadProcessor.Application/LabRadProcessor.Application.csproj" />
+    <Project Path="src/LabRadProcessor.Domain/LabRadProcessor.Domain.csproj" />
+    <Project Path="src/LabRadProcessor.Infrastructure/LabRadProcessor.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/LabRadProcessor.Lambda/" />
+  <Folder Name="/src/LabRadProcessor.Lambda/src/">
+    <Project Path="src/LabRadProcessor.Lambda/src/LabRadProcessor.Lambda/LabRadProcessor.Lambda.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LabRadProcessor.Tests/LabRadProcessor.Tests.csproj" />
+  </Folder>
+</Solution>

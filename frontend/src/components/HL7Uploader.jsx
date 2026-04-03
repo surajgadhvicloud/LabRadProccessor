@@ -71,7 +71,7 @@ export default function HL7Uploader() {
     setStatus(STATUS.UPLOADING);
     setUploadError("");
 
-    const key = `/${Date.now()}-${selectedFile.name}`;
+    const key = `${Date.now()}-${selectedFile.name}`;
 
     try {
       const fileBytes = new Uint8Array(await selectedFile.arrayBuffer());

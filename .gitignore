@@ -1,0 +1,78 @@
+# =============================================================
+# .NET / C# build outputs
+# =============================================================
+bin/
+obj/
+out/
+
+# Compiled binaries and debug symbols — never commit
+*.dll
+*.pdb
+*.exe
+*.msi
+*.nupkg
+*.snupkg
+
+# Publish output
+publish/
+*.pubxml
+*.pubxml.user
+
+# MSBuild binary log
+*.binlog
+
+# Visual Studio cache / temp files
+.vs/
+*.user
+*.userosscache
+*.suo
+*.sln.docstates
+
+# Rider / JetBrains
+.idea/
+*.DotSettings.user
+
+# NuGet packages — restored on build, no need to commit
+*.nupkg
+packages/
+!**/packages/build/
+
+# Lambda deployment packages
+*.zip
+
+# =============================================================
+# .NET environment / secrets — NEVER commit
+# =============================================================
+.env
+.env.local
+.env.*.local
+appsettings.Development.json
+appsettings.Local.json
+secrets.json
+**/Properties/launchSettings.json
+
+# AWS credentials and profiles
+.aws/
+aws-credentials
+aws-lambda-tools-defaults.json.local
+
+# =============================================================
+# Frontend (Vite / Node)
+# =============================================================
+frontend/node_modules/
+frontend/dist/
+frontend/dist-sr/
+
+# Frontend env files containing AWS keys — never commit
+frontend/.env
+frontend/.env.local
+frontend/.env.*.local
+
+# =============================================================
+# OS / editor noise
+# =============================================================
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
