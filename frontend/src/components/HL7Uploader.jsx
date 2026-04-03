@@ -28,7 +28,7 @@ const STATUS = {
   ERROR: "error",
 };
 
-export default function HL7Uploader() {
+export default function HL7Uploader({ onUploadSuccess }) {
   const fileInputRef = useRef(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [validationError, setValidationError] = useState("");
@@ -87,6 +87,7 @@ export default function HL7Uploader() {
       setStatus(STATUS.SUCCESS);
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
+      if (onUploadSuccess) onUploadSuccess();
     } catch (err) {
       console.error("S3 upload error:", err);
       setUploadError(err.message || "Upload failed. Check your credentials and try again.");

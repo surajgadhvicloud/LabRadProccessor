@@ -14,20 +14,53 @@ Use these from the project root.
 Validate template:
 aws cloudformation validate-template --template-body file://cloudformation/s3-bucket.yaml
 
-Create stack (first time):
-aws cloudformation create-stack --stack-name hl7-upload-stack --template-body file://cloudformation/s3-bucket.yaml --capabilities CAPABILITY_NAMED_IAM
+Create stack (first time) — requires Lambda ZIP already uploaded to S3:
+aws cloudformation create-stack --stack-name hl7-upload-stack --template-body file://cloudformation/s3-bucket.yaml --capabilities CAPABILITY_NAMED_IAM --parameters ParameterKey=LambdaS3Bucket,ParameterValue=<your-deployment-bucket> ParameterKey=LambdaS3Key,ParameterValue=hl7-processor.zip
 
 Wait for create:
 aws cloudformation wait stack-create-complete --stack-name hl7-upload-stack
 
 Update stack (if stack already exists):
-aws cloudformation update-stack --stack-name hl7-upload-stack --template-body file://cloudformation/s3-bucket.yaml --capabilities CAPABILITY_NAMED_IAM
+aws cloudformation update-stack --stack-name hl7-upload-stack --template-body file://cloudformation/s3-bucket.yaml --capabilities CAPABILITY_NAMED_IAM --parameters ParameterKey=LambdaS3Bucket,ParameterValue=<your-deployment-bucket> ParameterKey=LambdaS3Key,ParameterValue=hl7-processor.zip
 
 Wait for update:
 aws cloudformation wait stack-update-complete --stack-name hl7-upload-stack
 
 Show outputs:
 aws cloudformation describe-stacks --stack-name hl7-upload-stack --query "Stacks[0].Outputs[*].[OutputKey,OutputValue]" --output table
+
+## Deploy Lambda
+Build and package the Lambda ZIP:
+cd src/LabRadProcessor.Lambda/src/LabRadProcessor.Lambda
+dotnet lambda package --output-package hl7-processor.zip
+
+Upload ZIP to your deployment S3 bucket:
+aws s3 cp hl7-processor.zip s3://<your-deployment-bucket>/hl7-processor.zip
+
+Then run update-stack above (or create-stack on first deploy).
+aws cloudformation create-stack --stack-name hl7-upload-stack --template-body file://cloudformation/s3-bucket.yaml --capabilities CAPABILITY_NAMED_IAM --parameters ParameterKey=LambdaS3Bucket,ParameterValue=<your-deployment-bucket> ParameterKey=LambdaS3Key,ParameterValue=hl7-processor.zip
+
+Wait for create:
+aws cloudformation wait stack-create-complete --stack-name hl7-upload-stack
+
+Update stack (if stack already exists):
+aws cloudformation update-stack --stack-name hl7-upload-stack --template-body file://cloudformation/s3-bucket.yaml --capabilities CAPABILITY_NAMED_IAM --parameters ParameterKey=LambdaS3Bucket,ParameterValue=<your-deployment-bucket> ParameterKey=LambdaS3Key,ParameterValue=hl7-processor.zip
+
+Wait for update:
+aws cloudformation wait stack-update-complete --stack-name hl7-upload-stack
+
+Show outputs:
+aws cloudformation describe-stacks --stack-name hl7-upload-stack --query "Stacks[0].Outputs[*].[OutputKey,OutputValue]" --output table
+
+## Deploy Lambda
+Build and package the Lambda ZIP:
+cd src/LabRadProcessor.Lambda/src/LabRadProcessor.Lambda
+dotnet lambda package --output-package hl7-processor.zip
+
+Upload ZIP to your deployment S3 bucket:
+aws s3 cp hl7-processor.zip s3://<your-deployment-bucket>/hl7-processor.zip
+
+Then run update-stack above (or create-stack on first deploy).
 
 ## Frontend setup
 Set these in frontend/.env:

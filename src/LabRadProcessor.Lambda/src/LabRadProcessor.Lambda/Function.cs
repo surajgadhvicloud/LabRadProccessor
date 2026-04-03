@@ -51,7 +51,7 @@ public class Function
             sqsRecord.MessageId,
             sqsRecord.Attributes.TryGetValue("ApproximateReceiveCount", out var count) ? count : "unknown");
 
-        S3FileReference fileRef;
+        S3FileReference? fileRef;
         try
         {
             fileRef = SqsMessageExtractor.Extract(sqsRecord.Body);
@@ -63,6 +63,12 @@ public class Function
                 "Failed to extract S3 reference from SQS message {MessageId}. Body: {Body}",
                 sqsRecord.MessageId, sqsRecord.Body);
             throw;
+        }
+
+        if (fileRef is null)
+        {
+            logger.LogInformation("Skipping S3 test event in SQS message {MessageId}", sqsRecord.MessageId);
+            return;
         }
 
         logger.LogInformation("Processing s3://{Bucket}/{Key}", fileRef.Bucket, fileRef.Key);

@@ -41,6 +41,7 @@ public class Hl7ProcessingService
         if (alreadyProcessed)
         {
             _logger.LogInformation("Duplicate detected — skipping {IdempotencyKey}", idempotencyKey);
+            await MoveToFolderAsync(fileRef, "errors", cancellationToken);
             return;
         }
 
@@ -110,6 +111,7 @@ public class Hl7ProcessingService
             message.CurrentStage = "Validation";
             message.ProcessedAt = DateTime.UtcNow;
             await _repository.SaveAsync(message, cancellationToken);
+            await MoveToFolderAsync(fileRef, "errors", cancellationToken);
             return; // business failure — do NOT re-throw; SQS will ack and delete the message
         }
 
@@ -118,8 +120,26 @@ public class Hl7ProcessingService
         message.CurrentStage = "DynamoDbWrite";
         message.ProcessedAt = DateTime.UtcNow;
         await _repository.SaveAsync(message, cancellationToken);
+        await MoveToFolderAsync(fileRef, "processed", cancellationToken);
 
         _logger.LogInformation("Successfully persisted {Key} as MessageId {MessageId}", fileRef.Key, messageId);
+    }
+
+    private async Task MoveToFolderAsync(S3FileReference fileRef, string folder, CancellationToken cancellationToken)
+    {
+        // Strip any existing folder prefix so files always land at processed/<filename> or errors/<filename>
+        var filename = fileRef.Key.Contains('/') ? fileRef.Key[(fileRef.Key.LastIndexOf('/') + 1)..] : fileRef.Key;
+        var destinationKey = $"{folder}/{filename}";
+        try
+        {
+            await _storage.MoveFileAsync(fileRef.Bucket, fileRef.Key, destinationKey, cancellationToken);
+            _logger.LogInformation("Moved {Key} \u2192 {Dest}", fileRef.Key, destinationKey);
+        }
+        catch (Exception ex)
+        {
+            // Log but don't fail the Lambda — DynamoDB was already updated, the move is best-effort
+            _logger.LogError(ex, "Failed to move {Key} to {Dest}", fileRef.Key, destinationKey);
+        }
     }
 
     /// <summary>

@@ -15,13 +15,21 @@ public static class SqsMessageExtractor
         PropertyNameCaseInsensitive = true
     };
 
-    public static S3FileReference Extract(string sqsMessageBody)
+    /// <summary>
+    /// Returns null when the message is an S3 infrastructure test event (s3:TestEvent).
+    /// Callers should skip null results — do not throw or send to DLQ.
+    /// </summary>
+    public static S3FileReference? Extract(string sqsMessageBody)
     {
         if (string.IsNullOrWhiteSpace(sqsMessageBody))
             throw new ArgumentException("SQS message body is empty.", nameof(sqsMessageBody));
 
         var notification = JsonSerializer.Deserialize<S3EventNotification>(sqsMessageBody, JsonOptions)
             ?? throw new InvalidOperationException("Failed to deserialize S3 event notification from SQS message body.");
+
+        // S3 sends a test event when a new notification config is saved. It has no Records.
+        if (notification.Event == "s3:TestEvent")
+            return null;
 
         if (notification.Records == null || notification.Records.Count == 0)
             throw new InvalidOperationException("S3 event notification contains no records.");

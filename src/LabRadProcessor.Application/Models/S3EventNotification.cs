@@ -6,6 +6,8 @@ namespace LabRadProcessor.Application.Models;
 /// </summary>
 public class S3EventNotification
 {
+    /// <summary>Present on S3 test events (value: "s3:TestEvent"). Absent on real notifications.</summary>
+    public string? Event { get; set; }
     public List<S3EventRecord> Records { get; set; } = new();
 }
 

@@ -26,4 +26,23 @@ public class S3FileStorageService : IFileStorageService
 
         return await reader.ReadToEndAsync(cancellationToken);
     }
+
+    public async Task MoveFileAsync(string bucket, string sourceKey, string destinationKey, CancellationToken cancellationToken = default)
+    {
+        _logger.LogDebug("Moving s3://{Bucket}/{Source} → {Dest}", bucket, sourceKey, destinationKey);
+
+        await _s3Client.CopyObjectAsync(new CopyObjectRequest
+        {
+            SourceBucket = bucket,
+            SourceKey = sourceKey,
+            DestinationBucket = bucket,
+            DestinationKey = destinationKey
+        }, cancellationToken);
+
+        await _s3Client.DeleteObjectAsync(new DeleteObjectRequest
+        {
+            BucketName = bucket,
+            Key = sourceKey
+        }, cancellationToken);
+    }
 }

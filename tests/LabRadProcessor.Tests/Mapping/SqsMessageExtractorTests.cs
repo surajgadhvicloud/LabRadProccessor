@@ -32,6 +32,14 @@ public class SqsMessageExtractorTests
     }
 
     [Fact]
+    public void Extract_S3TestEvent_ReturnsNull()
+    {
+        var body = """{"Service":"Amazon S3","Event":"s3:TestEvent","Time":"2026-04-03T15:35:39.646Z","Bucket":"lab-and-radiology-hl7-files","RequestId":"EJ4Y7BPTZ1AV697D","HostId":"abc"}""";
+        var result = SqsMessageExtractor.Extract(body);
+        Assert.Null(result);
+    }
+
+    [Fact]
     public void Extract_EmptyBody_ThrowsArgumentException()
     {
         Assert.Throws<ArgumentException>(() => SqsMessageExtractor.Extract(string.Empty));

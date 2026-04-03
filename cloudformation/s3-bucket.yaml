@@ -1,14 +1,47 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  Step 1 and Step 2 - HL7 Lab and Radiology Processor.
-  Creates the S3 bucket for uploaded HL7 files, an SQS queue for upload
-  events, and an IAM user with minimum permissions to upload objects.
+  HL7 Lab and Radiology Processor.
+  S3 bucket + SQS queue + DLQ + DynamoDB table + Lambda processor + IAM roles.
+
+Parameters:
+  LambdaS3Bucket:
+    Type: String
+    Default: hl7-lambda-deployments-426061360429
+    Description: S3 bucket that holds the Lambda deployment ZIP
+  LambdaS3Key:
+    Type: String
+    Default: hl7-processor.zip
+    Description: S3 key of the Lambda deployment ZIP (e.g. hl7-processor.zip)
+  LogLevel:
+    Type: String
+    Default: Information
+    AllowedValues: [Debug, Information, Warning, Error]
+    Description: Log verbosity for the Lambda function
 
 Resources:
+
+  # -----------------------------------------------------------
+  # SQS – Dead Letter Queue
+  # -----------------------------------------------------------
+  HL7UploadDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: hl7-upload-events-dlq
+      # Keep condemned messages for 14 days so engineers can inspect them
+      MessageRetentionPeriod: 1209600
+
+  # -----------------------------------------------------------
+  # SQS – Main upload queue (with redrive to DLQ after 3 attempts)
+  # -----------------------------------------------------------
   HL7UploadQueue:
     Type: AWS::SQS::Queue
     Properties:
       QueueName: hl7-upload-events
+      # Visibility timeout must be >= 6 × Lambda timeout (6 × 30s = 180s)
+      VisibilityTimeout: 180
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt HL7UploadDLQ.Arn
+        maxReceiveCount: 3
 
   HL7UploadQueuePolicy:
     Type: AWS::SQS::QueuePolicy
@@ -72,18 +105,23 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
+          # Block unauthenticated/non-Lambda writes into any subfolder.
+          # The Lambda role is explicitly exempted so it can move files into processed/ and errors/.
           - Sid: DenySubfolderUploads
             Effect: Deny
             Principal: "*"
             Action: s3:PutObject
             Resource: !Sub "arn:aws:s3:::lab-and-radiology-hl7-files/*/*"
+            Condition:
+              ArnLike:
+                aws:PrincipalArn: !Sub "arn:aws:iam::${AWS::AccountId}:user/HL7UploaderUser"
 
   HL7UploaderUser:
     Type: AWS::IAM::User
     Properties:
       UserName: HL7UploaderUser
       Policies:
-        - PolicyName: HL7S3PutObjectPolicy
+        - PolicyName: HL7UploaderPolicy
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
@@ -92,6 +130,142 @@ Resources:
                   - s3:PutObject
                 # Only allow root-level .hl7 files (belt-and-suspenders alongside bucket policy)
                 Resource: !Sub "arn:aws:s3:::lab-and-radiology-hl7-files/*.hl7"
+              - Effect: Allow
+                Action:
+                  - dynamodb:Scan
+                  - dynamodb:Query
+                Resource:
+                  - !GetAtt HL7ProcessedMessagesTable.Arn
+                  - !Sub "${HL7ProcessedMessagesTable.Arn}/index/*"
+
+  # -----------------------------------------------------------
+  # DynamoDB – processed HL7 messages (single-table design)
+  # -----------------------------------------------------------
+  HL7ProcessedMessagesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: hl7-processed-messages
+      BillingMode: PAY_PER_REQUEST
+      # Primary key: deterministic SHA-256 hex of "bucket/key"
+      AttributeDefinitions:
+        - AttributeName: MessageId
+          AttributeType: S
+        - AttributeName: IdempotencyKey
+          AttributeType: S
+        - AttributeName: Status
+          AttributeType: S
+        - AttributeName: ProcessedAt
+          AttributeType: S
+      KeySchema:
+        - AttributeName: MessageId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        # Used by IsAlreadyProcessedAsync to check for terminal-status duplicates
+        - IndexName: GSI-IdempotencyKey
+          KeySchema:
+            - AttributeName: IdempotencyKey
+              KeyType: HASH
+          Projection:
+            ProjectionType: INCLUDE
+            NonKeyAttributes: [Status]
+        # Used for listing recent messages and filtering by status
+        - IndexName: GSI-Status-ProcessedAt
+          KeySchema:
+            - AttributeName: Status
+              KeyType: HASH
+            - AttributeName: ProcessedAt
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  # -----------------------------------------------------------
+  # IAM – Lambda execution role
+  # -----------------------------------------------------------
+  HL7LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: HL7LambdaExecutionRole
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: HL7LambdaPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Read HL7 files from S3 and move to processed/ or errors/ after handling
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:CopyObject
+                  - s3:PutObject
+                  - s3:DeleteObject
+                Resource: !Sub "arn:aws:s3:::lab-and-radiology-hl7-files/*"
+
+              # Read & write processed results in DynamoDB
+              - Effect: Allow
+                Action:
+                  - dynamodb:PutItem
+                  - dynamodb:GetItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:Query
+                Resource:
+                  - !GetAtt HL7ProcessedMessagesTable.Arn
+                  - !Sub "${HL7ProcessedMessagesTable.Arn}/index/*"
+
+              # Consume messages from the main SQS queue
+              - Effect: Allow
+                Action:
+                  - sqs:ReceiveMessage
+                  - sqs:DeleteMessage
+                  - sqs:GetQueueAttributes
+                Resource: !GetAtt HL7UploadQueue.Arn
+
+              # Write CloudWatch logs
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: "*"
+
+  # -----------------------------------------------------------
+  # Lambda – HL7 processor function
+  # -----------------------------------------------------------
+  HL7ProcessorFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: hl7-processor
+      Runtime: dotnet8
+      Handler: LabRadProcessor.Lambda::LabRadProcessor.Lambda.Function::FunctionHandler
+      Role: !GetAtt HL7LambdaExecutionRole.Arn
+      Timeout: 30
+      MemorySize: 512
+      Code:
+        S3Bucket: !Ref LambdaS3Bucket
+        S3Key: !Ref LambdaS3Key
+      Environment:
+        Variables:
+          DYNAMODB_TABLE_NAME: !Ref HL7ProcessedMessagesTable
+          LOG_LEVEL: !Ref LogLevel
+          ENVIRONMENT: production
+
+  # -----------------------------------------------------------
+  # Lambda – event source mapping (SQS → Lambda, batch size 1)
+  # Batch size 1 ensures a single message failure goes to DLQ
+  # without poisoning other messages in the batch.
+  # -----------------------------------------------------------
+  HL7ProcessorEventSourceMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt HL7UploadQueue.Arn
+      FunctionName: !GetAtt HL7ProcessorFunction.Arn
+      BatchSize: 1
+      Enabled: true
 
 Outputs:
   BucketName:
@@ -107,9 +281,37 @@ Outputs:
     Value: !GetAtt HL7UploaderUser.Arn
 
   QueueUrl:
-    Description: URL of the SQS queue receiving HL7 upload events
+    Description: URL of the main SQS queue receiving HL7 upload events
     Value: !Ref HL7UploadQueue
 
   QueueArn:
-    Description: ARN of the SQS queue receiving HL7 upload events
+    Description: ARN of the main SQS queue
     Value: !GetAtt HL7UploadQueue.Arn
+
+  DLQUrl:
+    Description: URL of the Dead Letter Queue
+    Value: !Ref HL7UploadDLQ
+
+  DLQArn:
+    Description: ARN of the Dead Letter Queue
+    Value: !GetAtt HL7UploadDLQ.Arn
+
+  DynamoDBTableName:
+    Description: Name of the DynamoDB table for processed HL7 messages
+    Value: !Ref HL7ProcessedMessagesTable
+
+  DynamoDBTableArn:
+    Description: ARN of the DynamoDB table
+    Value: !GetAtt HL7ProcessedMessagesTable.Arn
+
+  LambdaFunctionName:
+    Description: Name of the HL7 processor Lambda function
+    Value: !Ref HL7ProcessorFunction
+
+  LambdaFunctionArn:
+    Description: ARN of the HL7 processor Lambda function
+    Value: !GetAtt HL7ProcessorFunction.Arn
+
+  LambdaExecutionRoleArn:
+    Description: ARN of the Lambda execution IAM role
+    Value: !GetAtt HL7LambdaExecutionRole.Arn

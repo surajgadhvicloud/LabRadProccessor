@@ -1,6 +1,10 @@
+import { useState } from "react";
 import HL7Uploader from "./components/HL7Uploader";
+import ProcessingResults from "./components/ProcessingResults";
 
 export default function App() {
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex flex-col items-center justify-center px-4 py-12">
       <header className="mb-8 text-center">
@@ -11,7 +15,8 @@ export default function App() {
           Step 1 — Upload HL7 files to the processing pipeline
         </p>
       </header>
-      <HL7Uploader />
+      <HL7Uploader onUploadSuccess={() => setRefreshTrigger((n) => n + 1)} />
+      <ProcessingResults refreshTrigger={refreshTrigger} />
     </div>
   );
 }
