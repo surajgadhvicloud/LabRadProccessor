@@ -1,0 +1,6 @@
+MSH|^~\&|RIS|RadiologyDept|EHR|CityHospital|202604031145||ORU^R01|RAD0002|P|2.3
+PID|1||P200002^^^CityHospital||Desai^Mira||19691108|F
+PV1|1|E|ER||||D2002^Kulkarni^Ajay
+ORC|RE|RADORD1002||RADFILL1002
+OBR|1|RADORD1002|RADFILL1002|CT-BRAIN^CT Brain Plain|||202604031100||||||||D2002^Kulkarni^Ajay
+OBX|1|TX|RADRPT^Radiology Report||No acute intracranial hemorrhage. Ventricles are normal in size. No midline shift.|||N|||F

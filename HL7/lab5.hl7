@@ -1,0 +1,9 @@
+MSH|^~\&|LabSystem|CentralLab|EHR|CityHospital|202604031100||ORU^R01|LAB0005|P|2.3
+PID|1||P100005^^^CityHospital||Singh^Aarti||19830314|F
+PV1|1|O|GEN||||D1005^Nair^Rohit
+ORC|RE|ORD1005||FILL1005
+OBR|1|ORD1005|FILL1005|57021-8^CBC panel^LN|||202604031030||||||||D1005^Nair^Rohit
+OBX|1|NM|6690-2^WBC^LN||7.8|10*3/uL|4.0-11.0|N|||F
+OBX|2|NM|789-8^RBC^LN||4.6|10*6/uL|4.2-5.4|N|||F
+OBX|3|NM|718-7^Hemoglobin^LN||11.2|g/dL|12.0-15.5|L|||F
+OBX|4|TX|COMMENT^Lab Comment||Mild anemia pattern noted. Correlate clinically.|||N|||F

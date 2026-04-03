@@ -1,0 +1,6 @@
+MSH|^~\&|RIS|RadiologyDept|EHR|CityHospital|202604031130||ORU^R01|RAD0001|P|2.3
+PID|1||P200001^^^CityHospital||Khan^Imran||19780620|M
+PV1|1|O|RAD||||D2001^Malhotra^Vikas
+ORC|RE|RADORD1001||RADFILL1001
+OBR|1|RADORD1001|RADFILL1001|XR-CHEST^Chest X-Ray|||202604031050||||||||D2001^Malhotra^Vikas
+OBX|1|TX|RADRPT^Radiology Report||Cardiomediastinal silhouette is normal. No focal consolidation or pleural effusion.|||N|||F

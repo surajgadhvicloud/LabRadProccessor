@@ -1,0 +1,57 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Step 1 - HL7 Lab and Radiology Processor.
+  Creates the S3 bucket for uploaded HL7 files and an IAM user
+  with minimum permissions to upload objects.
+
+Resources:
+  HL7FilesBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: lab-and-radiology-hl7-files
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods:
+              - PUT
+              - POST
+              - GET
+              - HEAD
+            AllowedOrigins:
+              - "*"
+            AllowedHeaders:
+              - "*"
+            MaxAge: 3000
+
+  HL7UploaderUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: HL7UploaderUser
+      Policies:
+        - PolicyName: HL7S3PutObjectPolicy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                Resource: !Sub "arn:aws:s3:::lab-and-radiology-hl7-files/*"
+
+Outputs:
+  BucketName:
+    Description: Name of the HL7 files S3 bucket
+    Value: !Ref HL7FilesBucket
+
+  BucketArn:
+    Description: ARN of the HL7 files S3 bucket
+    Value: !GetAtt HL7FilesBucket.Arn
+
+  UploaderUserArn:
+    Description: ARN of the IAM user with PutObject access
+    Value: !GetAtt HL7UploaderUser.Arn
